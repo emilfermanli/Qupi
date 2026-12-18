@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText, Badge, Button, Chip, ScreenHeader } from '@/components/ui';
@@ -147,7 +147,11 @@ export function TournamentDetailsScreen({
             ) : null}
 
             {tournament.rulebookUrl ? (
-              <Button label="Download rulebook" variant="outline" onPress={() => {}} />
+              <Button
+                label="Open rulebook"
+                variant="outline"
+                onPress={() => tournament.rulebookUrl && Linking.openURL(tournament.rulebookUrl)}
+              />
             ) : null}
           </ScrollView>
 
@@ -160,7 +164,11 @@ export function TournamentDetailsScreen({
                     ? tournament.entryFee > 0
                       ? `Join — $${tournament.entryFee}`
                       : 'Join for free'
-                    : 'Registration closed'
+                    : tournament.status === 'full'
+                      ? 'Tournament is full'
+                      : tournament.status === 'finished'
+                        ? 'Tournament finished'
+                        : 'Registration closed'
               }
               disabled={!joinable}
               onPress={onJoin}

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { api } from '@/lib/api';
-import type { AvailabilitySlot, Paginated, Review, Sport, Venue } from '@/lib/api';
+import { api, mapVenue, toAppKey, toServerKey } from '@/lib/api';
+import type { AvailabilitySlot, Paginated, Sport, Venue } from '@/lib/api';
 
 export interface VenueFilters {
   sport?: string;
@@ -28,7 +28,7 @@ export function useSports() {
     select: (data): Sport[] =>
       (data.categories ?? []).map((c: any) =>
         typeof c?.sport === 'string'
-          ? { key: c.sport, label: sportLabel(c.sport), venuesAvailable: c.venuesAvailable }
+          ? { key: toAppKey(c.sport), label: sportLabel(c.sport), venuesAvailable: c.venuesAvailable }
           : c,
       ),
     staleTime: Infinity,
@@ -39,45 +39,59 @@ export function useVenues(filters: VenueFilters = {}) {
   return useQuery({
     queryKey: ['venues', filters],
     queryFn: () =>
-      api.get<Paginated<Venue>>('/venues', {
-        sport: filters.sport,
+      api.get<Paginated<any>>('/venues', {
+        // Server enums are uppercase — `sport=football` matches nothing.
+        sport: filters.sport ? toServerKey(filters.sport) : undefined,
         q: filters.q,
         city: filters.city,
         lat: filters.lat,
         lng: filters.lng,
-        distanceKm: filters.maxDistance, // server param name
+        // Radius only makes sense (and is only honoured) with a reference point.
+        distanceKm: filters.lat != null && filters.lng != null ? filters.maxDistance : undefined,
         minPrice: filters.minPrice,
         maxPrice: filters.maxPrice,
-        amenities: filters.amenities?.join(','),
+        amenities: filters.amenities?.length
+          ? filters.amenities.map(toServerKey).join(',')
+          : undefined,
         limit: filters.limit,
         cursor: filters.cursor,
       }),
-    select: (data) => data.items ?? [],
+    select: (data): Venue[] => (data.items ?? []).map(mapVenue),
   });
 }
 
 export function useVenue(id: string | undefined) {
   return useQuery({
     queryKey: ['venue', id],
-    queryFn: () => api.get<Venue>(`/venues/${id}`),
+    queryFn: () => api.get<any>(`/venues/${id}`),
+    select: mapVenue,
     enabled: !!id,
   });
 }
 
-/** Normalize a server slot regardless of naming drift (startsAt vs startTime…). */
+/**
+ * Server slot: `{ courtId, courtName, sport, startsAt, endsAt, status: "AVAILABLE", price, currency }`.
+ * There is no slot id — court + start time identifies it. `price` already covers
+ * the requested `durationMinutes`.
+ */
 function mapSlot(raw: any, index: number): AvailabilitySlot {
-  const startTime = raw.startTime ?? raw.startsAt;
+  const startTime = raw.startsAt ?? raw.startTime;
+  const status = toAppKey(raw.status ?? (raw.available === false ? 'booked' : 'available'));
   return {
-    id: raw.id ?? raw.slotId ?? `${startTime}-${index}`,
+    id: raw.id ?? raw.slotId ?? `${raw.courtId ?? 'court'}|${startTime ?? index}`,
     courtId: raw.courtId,
     courtName: raw.courtName ?? raw.court?.name,
     startTime,
-    endTime: raw.endTime ?? raw.endsAt,
-    price: raw.price ?? raw.pricePerSlot ?? 0,
-    status:
-      raw.status ??
-      (raw.available === false || raw.isAvailable === false ? 'booked' : 'available'),
+    endTime: raw.endsAt ?? raw.endTime,
+    price: Number(raw.price ?? 0),
+    status: status === 'available' ? 'available' : status === 'blocked' ? 'blocked' : 'booked',
   };
+}
+
+/** Local calendar day as YYYY-MM-DD (toISOString() would shift it to UTC). */
+export function localDateKey(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function useVenueAvailability(
@@ -93,26 +107,27 @@ export function useVenueAvailability(
     // Server may return {slots:[...]}, {items:[...]} or a bare array.
     select: (data): AvailabilitySlot[] => {
       const rawSlots = Array.isArray(data) ? data : data?.slots ?? data?.items ?? [];
-      return rawSlots.map(mapSlot);
+      const now = Date.now();
+      return (rawSlots.map(mapSlot) as AvailabilitySlot[]).filter(
+        // Slots that already started can't be booked — don't offer them.
+        (s) => !s.startTime || new Date(s.startTime).getTime() > now,
+      );
     },
     enabled: !!id,
   });
 }
 
-/** No public venue-reviews endpoint in the backend yet — venue detail shows reviewCount only. */
+/** Reviews ride along on GET /venues/{id} — shares the venue query cache. */
 export function useVenueReviews(id: string | undefined) {
-  return useQuery({
-    queryKey: ['venue', id, 'reviews'],
-    queryFn: async () => [] as Review[],
-    enabled: !!id,
-  });
+  const query = useVenue(id);
+  return { ...query, data: query.data?.reviews ?? [] };
 }
 
 export function useFavoriteVenues() {
   return useQuery({
     queryKey: ['saved-venues'],
-    queryFn: () => api.get<{ items: Venue[] }>('/users/me/saved-venues'),
-    select: (data) => data.items ?? [],
+    queryFn: () => api.get<{ items: any[] }>('/users/me/saved-venues'),
+    select: (data): Venue[] => (data.items ?? []).map((v) => ({ ...mapVenue(v), isFavorite: true })),
   });
 }
 
@@ -144,9 +159,13 @@ const SPORT_LABELS: Record<string, string> = {
   volleyball: 'Volleyball',
   badminton: 'Badminton',
   gym: 'Gym',
+  swimming: 'Swimming',
+  tabletennis: 'Table Tennis',
+  running: 'Running',
 };
 
-export function sportLabel(key: string): string {
+export function sportLabel(key: string | undefined): string {
+  if (!key) return '';
   // The real backend sends sport keys in UPPERCASE ("FOOTBALL").
   const k = key.toLowerCase();
   return SPORT_LABELS[k] ?? k.charAt(0).toUpperCase() + k.slice(1);

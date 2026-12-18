@@ -31,6 +31,16 @@ function timeAgo(iso: string): string {
   return `${Math.floor(hours / 24)} days ago`;
 }
 
+/** "VENUE_NEWS" -> "Venue News"; plain GENERAL posts carry no badge. */
+function postTypeLabel(type?: string): string | undefined {
+  if (!type || type.toUpperCase() === 'GENERAL') return undefined;
+  return type
+    .toLowerCase()
+    .split('_')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 export interface CommunityScreenProps {
   posts?: Post[];
   tournaments?: TournamentEvent[];
@@ -119,7 +129,10 @@ export function CommunityScreen({
                     time={timeAgo(p.createdAt)}
                     title={p.title ?? ''}
                     body={p.text}
-                    location={`${p.likeCount} likes • ${p.commentCount} comments`}
+                    badgeLabel={postTypeLabel(p.type)}
+                    imageUrl={p.imageUrl}
+                    likeCount={p.likeCount}
+                    commentCount={p.commentCount}
                     onViewDetails={() => onOpenPost?.(p.id)}
                   />
                 ))

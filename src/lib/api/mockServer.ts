@@ -680,7 +680,9 @@ function handle({ method, path, params, body }: MockRequest): unknown {
       deposit: Math.round(base / 3),
       serviceFee: 2,
       total: base + 2,
+      remaining: base + 2 - Math.round(base / 3),
       currency: 'USD',
+      available: true,
     } satisfies BookingQuote;
   }
   if (route === 'GET /bookings') {

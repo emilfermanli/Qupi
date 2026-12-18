@@ -1,70 +1,75 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText, Button, ScreenHeader } from '@/components/ui';
-import { Colors, Spacing } from '@/theme';
+import { Colors, Radius, Spacing } from '@/theme';
 
-import { SkillCard } from './components/SkillCard';
-import { SPORTS_CATALOG, type SkillLevel } from './sportsCatalog';
+import { SKILL_LEVELS, type SkillLevel } from './sportsCatalog';
+
+const LEVEL_HINTS: Record<SkillLevel, string> = {
+  Beginner: 'New to the game or play casually.',
+  Intermediate: 'Play regularly and know the rules well.',
+  Advanced: 'Competitive player with solid technique.',
+  Pro: 'Tournament or club-level experience.',
+};
 
 export interface SkillsScreenProps {
-  /** Sport keys to show skill selectors for. */
-  sports?: string[];
-  initial?: Record<string, SkillLevel>;
+  /** Current level — the backend keeps a single level per player. */
+  initial?: SkillLevel;
+  saving?: boolean;
   onBack?: () => void;
-  onSave?: (levels: Record<string, SkillLevel>) => void;
+  onSave?: (level: SkillLevel) => void;
 }
 
-export function SkillsScreen({
-  sports = ['football', 'basketball', 'padel'],
-  initial = { football: 'Intermediate', basketball: 'Advanced' },
-  onBack,
-  onSave,
-}: SkillsScreenProps) {
-  const [levels, setLevels] = useState<Record<string, SkillLevel>>(initial);
-
-  const list = useMemo(
-    () => SPORTS_CATALOG.filter((s) => sports.includes(s.key)),
-    [sports],
-  );
-
-  const setLevel = (key: string) => (level: SkillLevel) =>
-    setLevels((prev) => ({ ...prev, [key]: level }));
-
-  const ratedCount = list.filter((s) => levels[s.key]).length;
+export function SkillsScreen({ initial, saving, onBack, onSave }: SkillsScreenProps) {
+  const [level, setLevel] = useState<SkillLevel | undefined>(initial);
 
   return (
     <LinearGradient colors={[Colors.screenTop, Colors.screen]} style={styles.flex}>
-      <ScreenHeader title="Your Skills" onBack={onBack} />
+      <ScreenHeader title="Your Skill Level" onBack={onBack} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         <View style={styles.intro}>
           <AppText variant="body">
-            Set your level for each sport so we can match you with the right games.
+            Pick the level that describes you best so we can match you with the right games.
           </AppText>
         </View>
 
-        {list.map((s) => (
-          <SkillCard key={s.key} sport={s} level={levels[s.key]} onChange={setLevel(s.key)} />
-        ))}
-
-        {list.length === 0 && (
-          <View style={styles.empty}>
-            <Ionicons name="sparkles-outline" size={28} color={Colors.textBody} />
-            <AppText variant="body" style={styles.emptyText}>
-              Add favorite sports first to rate your skills.
-            </AppText>
-          </View>
-        )}
+        {SKILL_LEVELS.map((lvl) => {
+          const selected = lvl === level;
+          return (
+            <Pressable
+              key={lvl}
+              onPress={() => setLevel(lvl)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              style={[styles.card, selected && styles.cardSelected]}
+            >
+              <View style={styles.cardText}>
+                <AppText variant="label" color={Colors.heading}>
+                  {lvl}
+                </AppText>
+                <AppText variant="caption">{LEVEL_HINTS[lvl]}</AppText>
+              </View>
+              <Ionicons
+                name={selected ? 'radio-button-on' : 'radio-button-off'}
+                size={22}
+                color={selected ? Colors.primary : Colors.textPlaceholder}
+              />
+            </Pressable>
+          );
+        })}
       </ScrollView>
 
       <SafeAreaView edges={['bottom']} style={styles.footer}>
         <Button
-          label={`Save Skills (${ratedCount}/${list.length})`}
-          onPress={() => onSave?.(levels)}
+          label="Save Skill Level"
+          loading={saving}
+          disabled={!level}
+          onPress={() => level && onSave?.(level)}
         />
       </SafeAreaView>
     </LinearGradient>
@@ -85,13 +90,22 @@ const styles = StyleSheet.create({
     paddingRight: Spacing.xl,
     marginBottom: Spacing.sm,
   },
-  empty: {
+  card: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
-    paddingVertical: Spacing.xxxl,
+    gap: Spacing.base,
+    backgroundColor: Colors.card,
+    borderRadius: Radius.card,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    padding: Spacing.base,
   },
-  emptyText: {
-    textAlign: 'center',
+  cardSelected: {
+    borderColor: Colors.primary,
+  },
+  cardText: {
+    flex: 1,
+    gap: 2,
   },
   footer: {
     backgroundColor: Colors.screen,

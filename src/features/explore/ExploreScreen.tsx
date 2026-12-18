@@ -35,6 +35,7 @@ export interface TrendingVenueItem {
   title: string;
   location: string;
   rating: string;
+  image?: string;
 }
 
 export interface ExploreScreenProps {
@@ -134,6 +135,7 @@ export function ExploreScreen({
               title={trending.title}
               location={trending.location}
               rating={trending.rating}
+              image={trending.image}
               tag="MOST BOOKED"
               onPress={() => onOpenVenue?.(trending.id)}
             />

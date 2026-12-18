@@ -8,10 +8,10 @@ import {
   usePaymentMethods,
 } from '@/features/bookings/api';
 import { BookingScreen, type BookingSelection } from '@/features/booking/BookingScreen';
-import { sportLabel, useVenue, useVenueAvailability } from '@/features/venues/api';
+import { localDateKey, sportLabel, useVenue, useVenueAvailability } from '@/features/venues/api';
 import { ApiError } from '@/lib/api';
 
-const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+const isoDate = (d: Date) => localDateKey(d);
 
 /** Next 7 days for the date strip. */
 function buildDates() {
@@ -28,24 +28,35 @@ function buildDates() {
 
 export default function Booking() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ venueId?: string; date?: string }>();
+  const params = useLocalSearchParams<{ venueId?: string; date?: string; slotId?: string }>();
   const venueId = params.venueId ?? '';
 
   const dates = useMemo(() => buildDates(), []);
   const [date, setDate] = useState(params.date ?? dates[0].key);
-  const [courtId, setCourtId] = useState<string | undefined>(undefined);
+  // Slot ids are `courtId|startsAt` — a slot picked on the venue screen also fixes the court.
+  const [courtId, setCourtId] = useState<string | undefined>(
+    params.slotId?.includes('|') ? params.slotId.split('|')[0] : undefined,
+  );
   const [selection, setSelection] = useState<Omit<BookingSelection, 'total'> | null>(null);
 
   const { data: venue } = useVenue(venueId);
   const courts = venue?.courts ?? [];
   const activeCourtId = courtId ?? courts[0]?.id;
 
-  const { data: slots } = useVenueAvailability(venueId, date, activeCourtId);
+  // Slots (and their prices) depend on the chosen duration — the server only
+  // returns start times that fit `durationMinutes` before closing/next booking.
+  const [durationMinutes, setDurationMinutes] = useState(60);
+  const { data: slots, isLoading: slotsLoading } = useVenueAvailability(
+    venueId,
+    date,
+    activeCourtId,
+    durationMinutes,
+  );
   const { data: paymentMethods } = usePaymentMethods();
   const createBooking = useCreateBooking();
 
   // Live quote for the current selection.
-  const { data: quote } = useBookingQuote(
+  const { data: quote, error: quoteError } = useBookingQuote(
     selection && activeCourtId
       ? {
           venueId,
@@ -57,13 +68,24 @@ export default function Booking() {
       : null,
   );
 
-  const monthLabel = new Date(date).toLocaleDateString([], { month: 'long', year: 'numeric' });
+  // `new Date('YYYY-MM-DD')` parses as UTC — anchor at local noon for the label.
+  const monthLabel = new Date(`${date}T12:00:00`).toLocaleDateString([], {
+    month: 'long',
+    year: 'numeric',
+  });
+  const activeCourt = courts.find((c) => c.id === activeCourtId);
 
   return (
     <BookingScreen
       venueName={venue?.name ?? ''}
+      venueImage={venue?.photos?.[0]}
       venueLocation={venue?.address ?? ''}
-      venueTag={venue ? sportLabel(venue.sports[0]) : undefined}
+      venueTag={
+        activeCourt ? sportLabel(activeCourt.sport) : venue ? sportLabel(venue.sports[0]) : undefined
+      }
+      initialSlotId={params.slotId || undefined}
+      slotsLoading={slotsLoading}
+      quoteError={quoteError instanceof ApiError ? quoteError.message : undefined}
       monthLabel={monthLabel}
       dates={dates}
       courts={courts.map((c) => ({ id: c.id, name: c.name, sport: c.sport }))}
@@ -84,14 +106,15 @@ export default function Booking() {
       quote={quote ?? null}
       submitting={createBooking.isPending}
       onSelectionChange={setSelection}
+      onDurationChange={setDurationMinutes}
       onBack={() => router.back()}
       onConfirm={(sel) => {
         if (!activeCourtId) {
           Alert.alert('Booking', 'Please select a court.');
           return;
         }
-        // Payment intents are not live on the backend yet — book directly;
-        // the default saved card (if any) is attached for the deposit.
+        // Payment intents are not live on the backend yet — the booking is
+        // confirmed directly; a saved card (if any) is attached.
         const defaultMethod = paymentMethods?.find((m) => m.isDefault) ?? paymentMethods?.[0];
         createBooking.mutate(
           {

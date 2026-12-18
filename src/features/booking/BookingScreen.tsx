@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText, FilterChip } from '@/components/ui';
 import type { BookingQuote } from '@/lib/api';
@@ -15,6 +15,7 @@ import { PriceBreakdown } from './components/PriceBreakdown';
 import { SlotChip } from './components/SlotChip';
 import { VenueSummaryCard } from './components/VenueSummaryCard';
 
+/** Subset of the server's `allowedDurations` (30…180) offered in the UI. */
 const DURATIONS = [60, 90, 120];
 
 /** Groups an array into fixed-size rows for grid layout. */
@@ -38,6 +39,7 @@ export interface BookingSlotOption {
   id: string;
   time: string; // "08:00"
   startTime: string; // ISO datetime
+  /** Total for the currently selected duration (the server prices the whole slot). */
   price: number;
   available: boolean;
 }
@@ -58,6 +60,7 @@ export interface BookingSelection {
 
 export interface BookingScreenProps {
   venueName?: string;
+  venueImage?: string;
   venueLocation?: string;
   venueTag?: string;
   monthLabel?: string;
@@ -67,18 +70,26 @@ export interface BookingScreenProps {
   onSelectCourt?: (id: string) => void;
   slots?: BookingSlotOption[];
   selectedDate?: string;
+  /** Slot pre-selected on the venue screen (falls back to the first free slot). */
+  initialSlotId?: string;
   /** Live server quote for the current selection; local estimate shown while loading. */
   quote?: BookingQuote | null;
+  /** Server refusal for the current selection (too soon, slot taken…). */
+  quoteError?: string;
+  slotsLoading?: boolean;
   submitting?: boolean;
   onSelectDate?: (key: string) => void;
   /** Bubbles every selection change up so the route can fetch a quote. */
   onSelectionChange?: (selection: Omit<BookingSelection, 'total'> | null) => void;
+  /** Fired on every duration pick, even when no slot is selectable (drives the slot refetch). */
+  onDurationChange?: (minutes: number) => void;
   onBack?: () => void;
   onConfirm?: (selection: BookingSelection) => void;
 }
 
 export function BookingScreen({
   venueName = '',
+  venueImage,
   venueLocation = '',
   venueTag,
   monthLabel = '',
@@ -88,23 +99,28 @@ export function BookingScreen({
   onSelectCourt,
   slots = [],
   selectedDate,
+  initialSlotId,
   quote,
+  quoteError,
+  slotsLoading,
   submitting,
   onSelectDate,
   onSelectionChange,
+  onDurationChange,
   onBack,
   onConfirm,
 }: BookingScreenProps) {
-  const [slotId, setSlotId] = useState<string | undefined>(undefined);
-  const [duration, setDuration] = useState(90);
+  const [slotId, setSlotId] = useState<string | undefined>(initialSlotId);
+  const [duration, setDuration] = useState(60);
   const [players, setPlayers] = useState(4);
 
   const availableSlots = slots.filter((s) => s.available);
   const slot = availableSlots.find((s) => s.id === slotId) ?? availableSlots[0];
 
   // Local estimate shown until the server quote arrives.
-  const baseRate = slot ? (slot.price * duration) / 60 : 0;
+  const baseRate = slot?.price ?? 0;
   const total = quote?.total ?? baseRate;
+  const blocked = !slot || !!quoteError || quote?.available === false;
   const money = (n: number) => `$${n.toFixed(2)}`;
 
   // Inform the route about the current selection (drives the live quote).
@@ -125,7 +141,7 @@ export function BookingScreen({
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scroll}
       >
-        <VenueSummaryCard name={venueName} location={venueLocation} tag={venueTag} />
+        <VenueSummaryCard name={venueName} location={venueLocation} tag={venueTag} image={venueImage} />
 
         {/* Court picker */}
         {courts.length > 1 ? (
@@ -178,7 +194,9 @@ export function BookingScreen({
         {/* Time slots */}
         <View style={styles.section}>
           <SectionLabel>AVAILABLE SLOTS</SectionLabel>
-          {availableSlots.length === 0 ? (
+          {slotsLoading ? (
+            <ActivityIndicator color={Colors.primary} />
+          ) : availableSlots.length === 0 ? (
             <AppText variant="body">No available slots for this date.</AppText>
           ) : (
             <View style={styles.grid}>
@@ -207,7 +225,10 @@ export function BookingScreen({
                 key={d}
                 minutes={d}
                 selected={d === duration}
-                onPress={() => setDuration(d)}
+                onPress={() => {
+                  setDuration(d);
+                  onDurationChange?.(d);
+                }}
               />
             ))}
           </View>
@@ -228,12 +249,20 @@ export function BookingScreen({
                 ? [
                     { label: `Base Rate (${duration} min)`, amount: money(quote.price) },
                     { label: 'Service Fee', amount: money(quote.serviceFee) },
-                    { label: 'Deposit due now', amount: money(quote.deposit) },
+                    { label: 'Due now', amount: money(quote.deposit) },
+                    ...(quote.remaining > 0
+                      ? [{ label: 'Due at venue', amount: money(quote.remaining) }]
+                      : []),
                   ]
                 : [{ label: `Base Rate (${duration} min)`, amount: money(baseRate) }]
             }
             total={money(total)}
           />
+          {quoteError || quote?.available === false ? (
+            <AppText variant="caption" color={Colors.danger}>
+              {quoteError ?? 'This slot was just taken. Please pick another time.'}
+            </AppText>
+          ) : null}
         </View>
       </ScrollView>
 
@@ -241,6 +270,7 @@ export function BookingScreen({
         amount={money(total)}
         onConfirm={() =>
           !submitting &&
+          !blocked &&
           slot &&
           onConfirm?.({
             slotId: slot.id,

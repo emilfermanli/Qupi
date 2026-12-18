@@ -15,7 +15,7 @@ export interface PostHeaderProps {
   leading: ReactNode;
   name: string;
   time: string;
-  badge: PostBadge;
+  badge?: PostBadge;
 }
 
 /** Post author row: avatar/icon, name, timestamp and a category badge. */
@@ -29,24 +29,29 @@ export const PostHeader = memo(function PostHeader({
     <View style={styles.row}>
       <View style={styles.left}>
         {leading}
-        <View>
-          <AppText variant="body" color={Colors.heading}>
+        <View style={styles.nameWrap}>
+          <AppText variant="body" color={Colors.heading} numberOfLines={1}>
             {name}
           </AppText>
           <AppText variant="caption">{time}</AppText>
         </View>
       </View>
 
-      <View style={[styles.badge, { backgroundColor: badge.background }]}>
-        <AppText variant="body" color={badge.color}>
-          {badge.label}
-        </AppText>
-      </View>
+      {badge ? (
+        <View style={[styles.badge, { backgroundColor: badge.background }]}>
+          <AppText variant="body" color={badge.color}>
+            {badge.label}
+          </AppText>
+        </View>
+      ) : null}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
+  nameWrap: {
+    flexShrink: 1,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',

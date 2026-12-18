@@ -1,22 +1,35 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { api, mapUserResponse } from '@/lib/api';
-import type { NotificationPreference, PrivacySettings, User, UserStats } from '@/lib/api';
+import { api, mapUserResponse, toServerKey } from '@/lib/api';
+import type {
+  NotificationPreference,
+  PrivacySettings,
+  SkillLevelKey,
+  User,
+  UserStats,
+} from '@/lib/api';
 
-/** Profile counters. No dedicated endpoint — derived from /users/me, best-effort. */
+/**
+ * Profile counters. `/users/me` carries no stats and there is no stats endpoint,
+ * so they are counted from the user's own lists (first 100 of each).
+ */
 export function useUserStats() {
   return useQuery({
     queryKey: ['users', 'me', 'stats'],
-    queryFn: async () => {
-      const me = await api.get<any>('/users/me');
-      const u = me?.user ?? me;
-      const s = u?.stats ?? u ?? {};
+    queryFn: async (): Promise<UserStats> => {
+      const [bookings, requests, tournaments] = await Promise.all([
+        api.get<{ items?: any[] }>('/bookings', { limit: 100 }),
+        api.get<{ items?: any[] }>('/player-requests', { limit: 100 }),
+        api.get<{ items?: any[] }>('/tournaments', { limit: 100 }),
+      ]);
+      const bookingItems = bookings.items ?? [];
       return {
-        bookings: s.bookings ?? s.bookingsCount ?? 0,
-        games: s.games ?? s.gamesCount ?? 0,
-        tournaments: s.tournaments ?? s.tournamentsCount ?? 0,
-        reviews: s.reviews ?? s.reviewsCount ?? 0,
-      } as UserStats;
+        bookings: bookingItems.filter((b) => b.status !== 'CANCELLED').length,
+        // Community games the user joined (player requests).
+        games: (requests.items ?? []).filter((r) => r.myStatus != null).length,
+        tournaments: (tournaments.items ?? []).filter((t) => t.myStatus != null).length,
+        reviews: 0,
+      };
     },
   });
 }
@@ -43,9 +56,9 @@ export function useUpdateSports() {
     // The real backend responds with ONLY `{ favoriteSports }` — never treat it
     // as a full user (that wiped the cached profile). Callers merge the result.
     mutationFn: async (sports: string[]) => {
-      const res = await api.patch<any>('/users/me/preferences/sports', { sports });
-      const echoed = res?.user?.favoriteSports ?? res?.favoriteSports;
-      return (Array.isArray(echoed) && echoed.length ? echoed : sports) as string[];
+      // Server sport enums are uppercase; it stores whatever casing it is sent.
+      await api.patch<any>('/users/me/preferences/sports', { sports: sports.map(toServerKey) });
+      return sports;
     },
   });
 }
@@ -53,8 +66,11 @@ export function useUpdateSports() {
 /** No GET privacy endpoint in the backend — PATCH echoes the updated settings. */
 export function useUpdatePrivacy() {
   return useMutation({
-    mutationFn: (patch: Partial<PrivacySettings>) =>
-      api.patch<PrivacySettings>('/users/me/privacy', patch),
+    // Responds `{ privacy: { ...changed fields } }`.
+    mutationFn: async (patch: Partial<PrivacySettings>) => {
+      const res = await api.patch<any>('/users/me/privacy', patch);
+      return (res?.privacy ?? res ?? {}) as Partial<PrivacySettings>;
+    },
   });
 }
 
@@ -84,15 +100,13 @@ export function useUpdateNotificationPreferences() {
   });
 }
 
-export function useUpdateSkills() {
+/** The backend stores ONE global level (BEGINNER | INTERMEDIATE | ADVANCED | PRO). */
+export function useUpdateSkillLevel() {
   return useMutation({
-    // Backend stores a single skill level enum (BEGINNER|INTERMEDIATE|ADVANCED|PRO),
-    // not a per-sport map. Send the first chosen level until the UI is reworked.
     // Responds with ONLY `{ skillLevel }` — callers merge into the cached user.
-    mutationFn: async (skills: Record<string, string>) => {
-      const level = (Object.values(skills)[0] ?? 'beginner').toUpperCase();
-      await api.patch<any>('/users/me/skill-level', { skillLevel: level });
-      return skills;
+    mutationFn: async (level: SkillLevelKey) => {
+      await api.patch<any>('/users/me/skill-level', { skillLevel: toServerKey(level) });
+      return level;
     },
   });
 }

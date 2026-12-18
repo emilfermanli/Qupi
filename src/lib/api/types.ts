@@ -75,7 +75,10 @@ export interface Venue {
   currency: string;
   isFavorite?: boolean;
   verified?: boolean;
+  /** e.g. "08:00-23:00" (server sends `{ default }`, flattened by `mapVenue`). */
   workingHours?: string;
+  /** Embedded in GET /venues/{id} — there is no separate reviews endpoint. */
+  reviews?: Review[];
 }
 
 export interface AvailabilitySlot {
@@ -134,13 +137,37 @@ export interface Booking {
   cancellationReason?: string;
   refundStatus?: 'pending' | 'processed' | 'none';
   refundAmount?: number;
+  /** Server payment state: PAID | PENDING | REFUNDED … */
+  paymentStatus?: string;
+  /** Amount actually charged so far. */
+  amountPaid?: number;
+  /** Detail only — what the server allows right now: "CANCEL" | "RESCHEDULE" | "REVIEW"… */
+  allowedActions?: string[];
+  hasReview?: boolean;
+  /** Free-cancellation window (hours before start) and the late refund share. */
+  cancellationWindowHours?: number;
+  lateCancellationRefundPercent?: number;
 }
 
 export interface BookingQuote {
+  /** Court subtotal for the chosen duration. */
   price: number;
+  /** Charged now (equals `total` when the venue takes no partial deposit). */
   deposit: number;
   serviceFee: number;
   total: number;
+  /** Left to pay at the venue. */
+  remaining: number;
+  currency: string;
+  /** False when the slot was taken between availability and quote. */
+  available: boolean;
+}
+
+/** POST /bookings/{id}/cancellations → `{ cancelled, refund }` (not a booking). */
+export interface CancelBookingResult {
+  cancelled: boolean;
+  refundAmount: number;
+  refundPercent: number;
   currency: string;
 }
 
@@ -234,6 +261,9 @@ export interface PlayerRequest {
   status: 'open' | 'full' | 'closed';
   participants?: Pick<User, 'id' | 'name' | 'avatarUrl'>[];
   hasJoined?: boolean;
+  /** From `viewer` on the detail response. */
+  isOrganizer?: boolean;
+  canJoin?: boolean;
 }
 
 export interface TeamRequest {
@@ -274,10 +304,15 @@ export interface Tournament {
   requirements?: string[];
   rulebookUrl?: string;
   hasJoined?: boolean;
+  /** INDIVIDUAL | TEAM */
+  entryType?: string;
+  spotsLeft?: number;
 }
 
 export interface Post {
   id: string;
+  /** Server category: GENERAL | VENUE_NEWS | … */
+  type?: string;
   authorName: string;
   authorAvatarUrl?: string;
   venueId?: string;
@@ -288,6 +323,8 @@ export interface Post {
   commentCount: number;
   likedByMe?: boolean;
   createdAt: string;
+  /** Embedded in GET /community/posts/{id}. */
+  comments?: Comment[];
 }
 
 export interface Comment {

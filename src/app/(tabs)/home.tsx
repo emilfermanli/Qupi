@@ -44,6 +44,7 @@ export default function Home() {
         meta: venueMeta(v),
         price: venuePrice(v),
         rating: v.rating.toFixed(1),
+        image: v.photos[0],
       }))}
       playerGroups={(home?.lookingForPlayers ?? []).map((r, i) => ({
         id: r.id,

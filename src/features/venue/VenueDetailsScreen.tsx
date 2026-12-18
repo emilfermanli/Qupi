@@ -42,7 +42,7 @@ const AMENITY_META: Record<string, { label: string; icon: ReactNode }> = {
 function amenityMeta(key: string) {
   return (
     AMENITY_META[key] ?? {
-      label: key.charAt(0).toUpperCase() + key.slice(1),
+      label: key.charAt(0).toUpperCase() + key.slice(1).split('_').join(' '),
       icon: <Ionicons name="checkmark-circle" size={22} color={Colors.teal} />,
     }
   );
@@ -127,8 +127,16 @@ export function VenueDetailsScreen({
           </View>
           <View style={styles.locationRow}>
             <Ionicons name="location-outline" size={15} color={Colors.textBody} />
-            <AppText variant="body">{venue.address}</AppText>
+            <AppText variant="body">
+              {[venue.address, venue.city].filter(Boolean).join(', ')}
+            </AppText>
           </View>
+          {venue.workingHours ? (
+            <View style={styles.locationRow}>
+              <Ionicons name="time-outline" size={15} color={Colors.textBody} />
+              <AppText variant="body">Open {venue.workingHours.replace('-', ' – ')}</AppText>
+            </View>
+          ) : null}
 
           {/* Sports chips */}
           <View style={styles.chips}>

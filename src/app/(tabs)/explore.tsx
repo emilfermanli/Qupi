@@ -26,6 +26,7 @@ export default function Explore() {
               id: top.id,
               title: top.name,
               location: top.address,
+              image: top.photos[0],
               rating: `${top.rating.toFixed(1)} (${top.reviewCount} reviews)`,
             }
           : null

@@ -50,6 +50,7 @@ export function SavedVenuesScreen({ onBack, onOpenVenue, onExplore }: SavedVenue
               rating={item.rating.toFixed(1)}
               sports={item.sports.map(sportLabel)}
               verified={item.verified}
+              image={item.photos[0]}
               onPress={() => onOpenVenue?.(item)}
             />
           )}

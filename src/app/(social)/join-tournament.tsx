@@ -16,6 +16,7 @@ export default function JoinTournament() {
   const register = useRegisterTournament();
 
   const defaultMethod = methods?.find((m) => m.isDefault) ?? methods?.[0] ?? null;
+  const paymentMethod = defaultMethod;
 
   return (
     <JoinTournamentScreen
@@ -29,7 +30,19 @@ export default function JoinTournament() {
       onConfirm={(participantName) => {
         if (!id) return;
         register.mutate(
-          { id, participants: [{ fullName: participantName }] },
+          tournament?.entryType === 'TEAM'
+            ? {
+                // Team entry: the field holds the team name; the captain is the roster.
+                id,
+                teamName: participantName.trim(),
+                participants: [{ name: user?.name || participantName.trim(), userId: user?.id }],
+                paymentMethodId: paymentMethod?.id,
+              }
+            : {
+                id,
+                participants: [{ name: participantName.trim(), userId: user?.id }],
+                paymentMethodId: paymentMethod?.id,
+              },
           {
             onSuccess: () => {
               Alert.alert('Registered! 🏆', 'See you at the tournament.');

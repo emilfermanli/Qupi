@@ -71,13 +71,13 @@ export function CancelBookingScreen({
               <View style={styles.row}>
                 <AppText variant="caption">Cancellation fee</AppText>
                 <AppText variant="label" color={Colors.danger}>
-                  −${quote.cancellationFee}
+                  −${quote.cancellationFee.toFixed(2)}
                 </AppText>
               </View>
               <View style={styles.row}>
                 <AppText variant="caption">You get back</AppText>
                 <AppText variant="label" color={Colors.green}>
-                  ${quote.refundAmount}
+                  ${quote.refundAmount.toFixed(2)}
                 </AppText>
               </View>
               <View style={styles.policyBox}>

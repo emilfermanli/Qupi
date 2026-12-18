@@ -22,7 +22,10 @@ export default function PlayerRequestDetails() {
       onJoin={() => {
         if (!id) return;
         joinRequest.mutate(id, {
-          onSuccess: () => Alert.alert('You are in! 🎉', 'The organizer has been notified.'),
+          onSuccess: (res) =>
+            res?.status && res.status !== 'JOINED'
+              ? Alert.alert('Request sent', 'You are on the waitlist for this game.')
+              : Alert.alert('You are in! 🎉', 'The organizer has been notified.'),
           onError: (e) =>
             Alert.alert(
               'Could not join',

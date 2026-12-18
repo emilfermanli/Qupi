@@ -33,12 +33,13 @@ export default function EditProfile() {
         kind: 'avatar',
       });
       const updated = await updateProfile.mutateAsync({ avatarMediaId: mediaId });
-      setUser(updated);
+      // GET/PATCH profile responses carry no avatar URL — keep showing the picked photo.
+      setUser({ ...updated, avatarUrl: updated.avatarUrl ?? asset.uri });
     } catch (e) {
       setPickedUri(null);
       Alert.alert(
         'Could not upload photo',
-        e instanceof ApiError ? e.message : 'Something went wrong. Please try again.',
+        e instanceof Error ? e.message : 'Something went wrong. Please try again.',
       );
     }
   };
@@ -71,7 +72,8 @@ export default function EditProfile() {
           },
           {
             onSuccess: (updated) => {
-              setUser(updated);
+              // The profile payload has no avatar field — don't lose the current photo.
+              setUser({ ...updated, avatarUrl: updated.avatarUrl ?? user?.avatarUrl });
               router.back();
             },
             onError: (e) =>

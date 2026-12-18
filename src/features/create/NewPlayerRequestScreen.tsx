@@ -10,19 +10,27 @@ import {
   View,
 } from 'react-native';
 
-import { AppText, ScreenHeader, SelectField, TextArea, Toggle } from '@/components/ui';
+import { AppText, ScreenHeader, TextArea } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/theme';
 
 import { BookingSelectCard, type Booking } from './components/BookingSelectCard';
 
-const SKILLS = ['Beginner', 'Intermediate', 'Advanced'];
+const SKILLS = ['Beginner', 'Intermediate', 'Advanced', 'Pro'];
+const POSITIONS = ['Any', 'Goalkeeper', 'Defender', 'Midfielder', 'Forward'];
+/** Label -> `contactMethod` value stored by the backend. */
+const CONTACTS = [
+  { label: 'In-app chat', value: 'chat' },
+  { label: 'Phone', value: 'phone' },
+];
 
 export interface PlayerRequestFormValues {
   bookingId: string;
   playersNeeded: number;
   skillLevel: string;
   description: string;
-  allowChat: boolean;
+  /** Omitted when the organizer accepts any position. */
+  position?: string;
+  contactMethod: string;
 }
 
 export interface NewPlayerRequestScreenProps {
@@ -43,7 +51,8 @@ export function NewPlayerRequestScreen({
   const [players, setPlayers] = useState(2);
   const [skill, setSkill] = useState('Beginner');
   const [desc, setDesc] = useState('');
-  const [allowChat, setAllowChat] = useState(true);
+  const [position, setPosition] = useState('Any');
+  const [contact, setContact] = useState(CONTACTS[0].value);
 
   const selectedBookingId = booking ?? bookings[0]?.id;
 
@@ -83,8 +92,7 @@ export function NewPlayerRequestScreen({
             </ScrollView>
           </View>
 
-          {/* Sport type */}
-          <SelectField label="Sport Type" value="Football (5-a-side)" />
+          {/* Sport, venue and time come from the selected booking on the server. */}
 
           {/* Players needed */}
           <View style={styles.field}>
@@ -136,12 +144,48 @@ export function NewPlayerRequestScreen({
           </View>
 
           {/* Position + contact */}
-          <SelectField label="Specific Position" value="Any Position" />
-          <SelectField
-            label="Contact Method"
-            value="Phone (SMS)"
-            leading={<Ionicons name="chatbubble-ellipses-outline" size={18} color={Colors.textBody} />}
-          />
+          <View style={styles.field}>
+            <AppText variant="body" color={Colors.textBody} style={styles.label}>
+              Specific Position
+            </AppText>
+            <View style={styles.chips}>
+              {POSITIONS.map((p) => {
+                const on = p === position;
+                return (
+                  <Pressable
+                    key={p}
+                    onPress={() => setPosition(p)}
+                    style={[styles.skillChip, on ? styles.skillOn : styles.skillOff]}
+                  >
+                    <AppText variant="label" color={on ? Colors.mintInk : Colors.heading}>
+                      {p}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+          <View style={styles.field}>
+            <AppText variant="body" color={Colors.textBody} style={styles.label}>
+              Contact Method
+            </AppText>
+            <View style={styles.chips}>
+              {CONTACTS.map((c) => {
+                const on = c.value === contact;
+                return (
+                  <Pressable
+                    key={c.value}
+                    onPress={() => setContact(c.value)}
+                    style={[styles.skillChip, on ? styles.skillOn : styles.skillOff]}
+                  >
+                    <AppText variant="label" color={on ? Colors.mintInk : Colors.heading}>
+                      {c.label}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
 
           {/* Description */}
           <TextArea
@@ -151,17 +195,6 @@ export function NewPlayerRequestScreen({
             onChangeText={setDesc}
             minHeight={110}
           />
-
-          {/* Allow chat toggle */}
-          <View style={styles.toggleCard}>
-            <View style={styles.toggleText}>
-              <AppText variant="body" color={Colors.heading}>
-                Allow Chat
-              </AppText>
-              <AppText variant="caption">Let players message you directly</AppText>
-            </View>
-            <Toggle value={allowChat} onChange={setAllowChat} />
-          </View>
 
           {/* Publish */}
           <Pressable
@@ -173,7 +206,8 @@ export function NewPlayerRequestScreen({
                 playersNeeded: players,
                 skillLevel: skill,
                 description: desc.trim(),
-                allowChat,
+                position: position === 'Any' ? undefined : position,
+                contactMethod: contact,
               })
             }
             accessibilityRole="button"

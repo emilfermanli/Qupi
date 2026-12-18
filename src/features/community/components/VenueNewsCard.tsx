@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -15,7 +14,11 @@ export interface VenueNewsCardProps {
   time: string;
   title: string;
   body: string;
-  location: string;
+  /** Post category shown in the badge (e.g. "General", "Venue News"). */
+  badgeLabel?: string;
+  imageUrl?: string;
+  likeCount?: number;
+  commentCount?: number;
   onViewDetails?: () => void;
 }
 
@@ -25,7 +28,10 @@ export const VenueNewsCard = memo(function VenueNewsCard({
   time,
   title,
   body,
-  location,
+  badgeLabel,
+  imageUrl,
+  likeCount = 0,
+  commentCount = 0,
   onViewDetails,
 }: VenueNewsCardProps) {
   return (
@@ -34,29 +40,27 @@ export const VenueNewsCard = memo(function VenueNewsCard({
         leading={<Avatar size={40} />}
         name={venue}
         time={time}
-        badge={{ label: 'Venue News', background: 'rgba(0,110,10,0.1)', color: Colors.green }}
+        badge={
+          badgeLabel
+            ? { label: badgeLabel, background: 'rgba(0,110,10,0.1)', color: Colors.green }
+            : undefined
+        }
       />
 
-      <Image source={undefined} style={styles.media} contentFit="cover" />
+      {imageUrl ? <Image source={imageUrl} style={styles.media} contentFit="cover" /> : null}
 
       <View style={styles.text}>
-        <AppText variant="h2">{title}</AppText>
-        <AppText variant="body" numberOfLines={2}>
+        {title ? <AppText variant="h2">{title}</AppText> : null}
+        <AppText variant="body" numberOfLines={4}>
           {body}
         </AppText>
-      </View>
-
-      <View style={styles.meta}>
-        <Ionicons name="location-outline" size={13} color={Colors.textBody} />
-        <AppText variant="caption">{location}</AppText>
       </View>
 
       <View style={styles.footer}>
         <ReactionBar
           reactions={[
-            { icon: 'heart-outline', count: '24' },
-            { icon: 'chatbubble-outline', count: '8' },
-            { icon: 'share-social-outline' },
+            { icon: 'heart-outline', count: String(likeCount) },
+            { icon: 'chatbubble-outline', count: String(commentCount) },
           ]}
         />
         <Button label="View Details" variant="outline" size="sm" fullWidth={false} onPress={onViewDetails} />
@@ -72,11 +76,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceViolet,
   },
   text: {
-    gap: Spacing.sm,
-  },
-  meta: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: Spacing.sm,
   },
   footer: {

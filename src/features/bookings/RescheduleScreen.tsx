@@ -205,9 +205,9 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   slotChip: {
-    minWidth: 96,
+    width: '30%',
     paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.base,
+    paddingHorizontal: Spacing.xs,
     borderRadius: Radius.md,
     backgroundColor: Colors.card,
     borderWidth: 1,

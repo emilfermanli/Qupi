@@ -79,19 +79,32 @@ export interface AppliedFilters {
   availability: string;
 }
 
+/** Slider bounds — a value sitting on a bound means "no limit" for that side. */
+export const PRICE_BOUNDS = { min: 0, max: 200 } as const;
+
 export interface FilterScreenProps {
+  /** Sports that actually have venues (GET /sports/categories); falls back to the static list. */
+  sportOptions?: { key: string; label: string }[];
   onClose?: () => void;
   onApply?: (filters: AppliedFilters) => void;
 }
 
-export function FilterScreen({ onClose, onApply }: FilterScreenProps) {
-  const [sports, setSports] = useState<Set<string>>(new Set(['basketball']));
+export function FilterScreen({ sportOptions, onClose, onApply }: FilterScreenProps) {
+  const sportChoices = sportOptions?.length
+    ? sportOptions.map((o) => ({
+        key: o.key,
+        label: o.label,
+        icon: SPORTS.find((s) => s.key === o.key)?.icon ?? ('trophy-outline' as MCIName),
+      }))
+    : SPORTS;
+  // Nothing pre-selected: an untouched filter sheet must not hide venues.
+  const [sports, setSports] = useState<Set<string>>(new Set());
   const [distance, setDistance] = useState(15);
-  const [price, setPrice] = useState<[number, number]>([20, 80]);
+  const [price, setPrice] = useState<[number, number]>([PRICE_BOUNDS.min, PRICE_BOUNDS.max]);
   const [facilities, setFacilities] = useState<Record<string, boolean>>({
-    parking: true,
+    parking: false,
     lighting: false,
-    showers: true,
+    showers: false,
     cafe: false,
   });
   const [availability, setAvailability] = useState('Today');
@@ -106,7 +119,7 @@ export function FilterScreen({ onClose, onApply }: FilterScreenProps) {
   const reset = () => {
     setSports(new Set());
     setDistance(15);
-    setPrice([20, 80]);
+    setPrice([PRICE_BOUNDS.min, PRICE_BOUNDS.max]);
     setFacilities({ parking: false, lighting: false, showers: false, cafe: false });
     setAvailability('Today');
   };
@@ -136,7 +149,7 @@ export function FilterScreen({ onClose, onApply }: FilterScreenProps) {
             <AppText variant="overline">Select multiple</AppText>
           </View>
           <View style={styles.wrap}>
-            {SPORTS.map((s) => {
+            {sportChoices.map((s) => {
               const selected = sports.has(s.key);
               return (
                 <FilterChip

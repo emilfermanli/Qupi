@@ -4,10 +4,10 @@ import { Alert } from 'react-native';
 
 import { useBooking, useRescheduleBooking } from '@/features/bookings/api';
 import { RescheduleScreen } from '@/features/bookings/RescheduleScreen';
-import { useVenueAvailability } from '@/features/venues/api';
+import { localDateKey, useVenueAvailability } from '@/features/venues/api';
 import { ApiError } from '@/lib/api';
 
-const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+const isoDate = (d: Date) => localDateKey(d);
 
 function buildDates() {
   return Array.from({ length: 7 }, (_, i) => {
@@ -29,7 +29,12 @@ export default function Reschedule() {
 
   const { data: booking, isLoading } = useBooking(id);
   // Same court as the original booking — reschedule keeps the court server-side.
-  const { data: slots } = useVenueAvailability(booking?.venue.id, date, booking?.courtId);
+  const { data: slots } = useVenueAvailability(
+    booking?.venue.id || undefined,
+    date,
+    booking?.courtId,
+    booking?.durationMinutes,
+  );
   const reschedule = useRescheduleBooking();
 
   return (

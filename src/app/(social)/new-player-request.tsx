@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Alert } from 'react-native';
 
 import { formatBookingRange, useBookings } from '@/features/bookings/api';
@@ -8,17 +9,22 @@ import { ApiError } from '@/lib/api';
 
 export default function NewPlayerRequest() {
   const router = useRouter();
-  const { data: bookings } = useBookings('confirmed');
+  const { data: bookings } = useBookings('confirmed', { limit: 100 });
+  // Snapshot once per visit — render must stay pure.
+  const [now] = useState(() => Date.now());
   const createRequest = useCreatePlayerRequest();
 
   return (
     <NewPlayerRequestScreen
-      bookings={(bookings ?? []).map((b) => ({
-        id: b.id,
-        venue: b.venue.name,
-        detail: formatBookingRange(b),
-        status: 'Confirmed',
-      }))}
+      bookings={(bookings ?? [])
+        // A game that already started can't recruit players.
+        .filter((b) => new Date(b.startTime).getTime() > now)
+        .map((b) => ({
+          id: b.id,
+          venue: b.venue.name,
+          detail: formatBookingRange(b),
+          status: 'Confirmed',
+        }))}
       publishing={createRequest.isPending}
       onBack={() => router.back()}
       onPublish={(values) =>
@@ -27,8 +33,9 @@ export default function NewPlayerRequest() {
             bookingId: values.bookingId,
             playersNeeded: values.playersNeeded,
             skillLevel: values.skillLevel.toLowerCase(),
+            position: values.position,
+            contactMethod: values.contactMethod,
             description: values.description || undefined,
-            allowChat: values.allowChat,
           },
           {
             onSuccess: () => router.replace('/community'),

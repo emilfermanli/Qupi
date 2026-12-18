@@ -13,6 +13,12 @@ const STATUS_META: Record<string, { label: string; background: string; color: st
   confirmed: { label: 'CONFIRMED', background: 'rgba(25,190,34,0.15)', color: Colors.green },
   completed: { label: 'COMPLETED', background: Colors.surfaceVioletSoft, color: Colors.primary },
   cancelled: { label: 'CANCELLED', background: 'rgba(186,26,26,0.12)', color: Colors.danger },
+  no_show: { label: 'NO SHOW', background: 'rgba(186,26,26,0.12)', color: Colors.danger },
+  reschedule_requested: {
+    label: 'RESCHEDULE PENDING',
+    background: 'rgba(255,179,0,0.15)',
+    color: '#8A6D00',
+  },
 };
 
 export interface BookingCardProps {
@@ -44,7 +50,14 @@ export const BookingCard = memo(function BookingCard({ booking, onPress }: Booki
 
       <View style={styles.bottomRow}>
         <AppText variant="caption">
-          {booking.durationMinutes} min • {booking.players} players
+          {/* The list payload carries no player count — only show it when known. */}
+          {[
+            booking.sport ? booking.sport.charAt(0).toUpperCase() + booking.sport.slice(1) : null,
+            `${booking.durationMinutes} min`,
+            booking.players > 0 ? `${booking.players} players` : null,
+          ]
+            .filter(Boolean)
+            .join(' • ')}
         </AppText>
         {booking.remaining > 0 && booking.status === 'confirmed' ? (
           <AppText variant="label" color={Colors.primary}>

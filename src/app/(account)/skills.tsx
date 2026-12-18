@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 import { Alert } from 'react-native';
 
-import { useUpdateSkills } from '@/features/profile/api';
+import { useUpdateSkillLevel } from '@/features/profile/api';
 import { SkillsScreen } from '@/features/profile/SkillsScreen';
 import type { SkillLevel } from '@/features/profile/sportsCatalog';
-import { ApiError } from '@/lib/api';
+import { ApiError, type SkillLevelKey } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
 function capitalize(s: string): SkillLevel {
@@ -14,33 +14,26 @@ function capitalize(s: string): SkillLevel {
 export default function Skills() {
   const router = useRouter();
   const { user, setUser } = useAuth();
-  const updateSkills = useUpdateSkills();
-
-  const initial = Object.fromEntries(
-    Object.entries(user?.skills ?? {}).map(([sport, level]) => [sport, capitalize(level as string)]),
-  ) as Record<string, SkillLevel>;
+  const updateSkillLevel = useUpdateSkillLevel();
 
   return (
     <SkillsScreen
-      sports={user?.favoriteSports}
-      initial={initial}
+      initial={user?.skillLevel ? capitalize(user.skillLevel) : undefined}
+      saving={updateSkillLevel.isPending}
       onBack={() => router.back()}
-      onSave={(levels) =>
-        updateSkills.mutate(
-          Object.fromEntries(Object.entries(levels).map(([k, v]) => [k, v.toLowerCase()])),
-          {
-            onSuccess: (skills) => {
-              // Merge — the endpoint echoes only the skill level, not a full user.
-              if (user) setUser({ ...user, skills: skills as typeof user.skills });
-              router.back();
-            },
-            onError: (e) =>
-              Alert.alert(
-                'Could not save',
-                e instanceof ApiError ? e.message : 'Something went wrong. Please try again.',
-              ),
+      onSave={(level) =>
+        updateSkillLevel.mutate(level.toLowerCase() as SkillLevelKey, {
+          onSuccess: (skillLevel) => {
+            // Merge — the endpoint echoes only the skill level, not a full user.
+            if (user) setUser({ ...user, skillLevel });
+            router.back();
           },
-        )
+          onError: (e) =>
+            Alert.alert(
+              'Could not save',
+              e instanceof ApiError ? e.message : 'Something went wrong. Please try again.',
+            ),
+        })
       }
     />
   );

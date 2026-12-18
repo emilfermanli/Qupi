@@ -9,5 +9,12 @@ export default function PostDetails() {
   const { data: post, isLoading } = usePost(id);
 
   // Read-only: the backend exposes no comment/like endpoints yet.
-  return <PostDetailsScreen post={post} loading={isLoading} onBack={() => router.back()} />;
+  return (
+    <PostDetailsScreen
+      post={post}
+      comments={post?.comments}
+      loading={isLoading}
+      onBack={() => router.back()}
+    />
+  );
 }

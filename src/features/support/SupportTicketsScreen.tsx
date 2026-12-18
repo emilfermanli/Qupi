@@ -116,7 +116,8 @@ export function SupportTicketsScreen({
           ) : (
             tickets.map((t) => {
               const statusStyle = t.status ? STATUS_COLORS[t.status] : undefined;
-              const closable = t.status !== 'CLOSED' && t.status !== 'RESOLVED';
+              // The server only lets finished tickets be removed (409 on open ones).
+              const closable = t.status === 'CLOSED' || t.status === 'RESOLVED';
               return (
                 <View key={t.id} style={styles.ticket}>
                   <View style={styles.ticketText}>
@@ -140,9 +141,9 @@ export function SupportTicketsScreen({
                       onPress={() => onCloseTicket?.(t.id)}
                       hitSlop={8}
                       accessibilityRole="button"
-                      accessibilityLabel="Close ticket"
+                      accessibilityLabel="Remove ticket"
                     >
-                      <Ionicons name="close" size={18} color={Colors.textPlaceholder} />
+                      <Ionicons name="trash-outline" size={18} color={Colors.textPlaceholder} />
                     </Pressable>
                   ) : null}
                 </View>

@@ -1,59 +1,160 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { api } from '@/lib/api';
-import type { FeedPayload, Paginated, PlayerRequest, Post, TeamRequest, Tournament } from '@/lib/api';
+import { api, toAppKey, toServerKey } from '@/lib/api';
+import type {
+  Comment,
+  FeedPayload,
+  Paginated,
+  PlayerRequest,
+  Post,
+  TeamRequest,
+  Tournament,
+} from '@/lib/api';
 import { Colors } from '@/theme';
 
 import type { OpenPlayItem } from './components/OpenPlayCard';
 import type { TournamentEvent } from './components/TournamentEventCard';
 
 // ---------------------------------------------------------------------------
-// Defensive mappers — server field names may drift (startsAt vs startTime…).
+// Mappers — server shapes verified against the live backend.
 // ---------------------------------------------------------------------------
 
+const person = (raw: any, fallback = '') => ({
+  id: raw?.id ?? '',
+  name: raw?.name ?? raw?.fullName ?? fallback,
+  avatarUrl: raw?.avatarUrl ?? undefined,
+});
+
+/**
+ * list / feed item: `{ id, sport, description, status, playersNeeded, spotsLeft, startsAt,
+ *   venueName, organizer?: { id, name }, myStatus }` (feed + home items carry no organizer)
+ * detail / create: adds `skillLevel, position, pricePerPerson, currency, endsAt,
+ *   venue: { id, name, address, city }, participants: [{ id, name, status }],
+ *   viewer: { isOrganizer, myStatus, canJoin }`
+ * status: PUBLISHED (open) | WAITLIST_OPEN (all spots taken) | anything else = closed
+ */
 export function mapPlayerRequest(raw: any): PlayerRequest {
+  const playersNeeded = Number(raw.playersNeeded ?? 0);
+  const spotsLeft = typeof raw.spotsLeft === 'number' ? raw.spotsLeft : undefined;
+  const serverStatus = String(raw.status ?? 'PUBLISHED').toUpperCase();
+  const startTime = raw.startsAt ?? raw.startTime ?? '';
+  const started = startTime ? new Date(startTime).getTime() <= Date.now() : false;
+  const myStatus = raw.viewer?.myStatus ?? raw.myStatus ?? null;
+  const hasJoined = myStatus != null && !['LEFT', 'CANCELLED', 'REJECTED', 'REMOVED'].includes(String(myStatus).toUpperCase());
+  const status: PlayerRequest['status'] = started
+    ? 'closed'
+    : serverStatus === 'PUBLISHED' || serverStatus === 'OPEN'
+      ? spotsLeft === 0
+        ? 'full'
+        : 'open'
+      : serverStatus === 'WAITLIST_OPEN' || serverStatus === 'FULL'
+        ? 'full'
+        : 'closed';
   return {
     id: raw.id ?? raw.requestId,
     bookingId: raw.bookingId ?? '',
-    organizer: raw.organizer ?? { id: raw.organizerId ?? '', name: raw.organizerName ?? 'Organizer' },
-    sport: String(raw.sport ?? '').toLowerCase(),
+    organizer: person(raw.organizer, 'Organizer'),
+    sport: toAppKey(raw.sport),
     venueName: raw.venueName ?? raw.venue?.name ?? '',
-    venueAddress: raw.venueAddress ?? raw.venue?.address,
-    startTime: raw.startTime ?? raw.startsAt ?? new Date().toISOString(),
-    playersNeeded: raw.playersNeeded ?? 0,
-    playersJoined: raw.playersJoined ?? raw.joinedCount ?? 0,
-    skillLevel: raw.skillLevel ? (String(raw.skillLevel).toLowerCase() as any) : undefined,
-    position: raw.position,
-    pricePerPerson: raw.pricePerPerson,
+    venueAddress: raw.venueAddress ?? raw.venue?.address ?? undefined,
+    startTime,
+    playersNeeded,
+    playersJoined:
+      spotsLeft != null
+        ? Math.max(playersNeeded - spotsLeft, 0)
+        : Number(raw.playersJoined ?? raw.joinedCount ?? 0),
+    skillLevel: raw.skillLevel ? (toAppKey(raw.skillLevel) as PlayerRequest['skillLevel']) : undefined,
+    position: raw.position ?? undefined,
+    pricePerPerson: raw.pricePerPerson ?? undefined,
     currency: raw.currency ?? 'USD',
-    description: raw.description,
+    description: raw.description ?? undefined,
     allowChat: raw.allowChat ?? true,
-    status: String(raw.status ?? 'open').toLowerCase() as any,
-    participants: raw.participants,
-    hasJoined: raw.hasJoined ?? raw.joined,
+    status,
+    participants: Array.isArray(raw.participants) ? raw.participants.map((p: any) => person(p)) : undefined,
+    hasJoined,
+    isOrganizer: raw.viewer?.isOrganizer ?? undefined,
+    canJoin: raw.viewer?.canJoin ?? undefined,
   };
 }
 
+/**
+ * list: `{ id, name, sport, format, startsAt, endsAt, entryType, entryFee, currency, prizePool,
+ *   capacity, registeredCount, spotsLeft, status, venue: { id, name, city }, myStatus }`
+ * detail: adds `description, organizerName, rulesUrl, venue.address, teams, myRegistration`
+ * status: DRAFT | PUBLISHED | REGISTRATION_CLOSED | COMPLETED | CANCELLED
+ */
 export function mapTournament(raw: any): Tournament {
+  const currency = raw.currency ?? 'USD';
+  const startTime = raw.startsAt ?? raw.startTime ?? '';
+  const endTime = raw.endsAt ?? raw.endTime ?? startTime;
+  const now = Date.now();
+  const serverStatus = String(raw.status ?? 'PUBLISHED').toUpperCase();
+  const spotsLeft = typeof raw.spotsLeft === 'number' ? raw.spotsLeft : undefined;
+  // The server refuses registration once the tournament has started, even while PUBLISHED.
+  const status: Tournament['status'] =
+    serverStatus === 'COMPLETED' || (endTime && new Date(endTime).getTime() < now)
+      ? 'finished'
+      : serverStatus !== 'PUBLISHED' || (startTime && new Date(startTime).getTime() <= now)
+        ? 'closed'
+        : spotsLeft === 0
+          ? 'full'
+          : 'open';
+  const prize = raw.prizePool ?? raw.prize;
   return {
     id: raw.id ?? raw.tournamentId,
-    title: raw.title ?? raw.name ?? '',
-    sport: String(raw.sport ?? '').toLowerCase(),
-    format: raw.format,
-    venueName: raw.venueName ?? raw.venue?.name ?? '',
-    venueAddress: raw.venueAddress ?? raw.venue?.address,
-    startTime: raw.startTime ?? raw.startsAt ?? new Date().toISOString(),
-    entryFee: raw.entryFee ?? raw.fee ?? 0,
-    currency: raw.currency ?? 'USD',
-    prizePool: raw.prizePool ?? raw.prize,
-    capacity: raw.capacity ?? raw.maxTeams ?? 0,
-    joinedCount: raw.joinedCount ?? raw.registeredCount ?? 0,
-    status: String(raw.status ?? 'open').toLowerCase() as any,
-    organizerName: raw.organizerName ?? raw.organizer?.name,
-    description: raw.description,
-    requirements: raw.requirements,
-    rulebookUrl: raw.rulebookUrl,
-    hasJoined: raw.hasJoined ?? raw.registered,
+    title: raw.name ?? raw.title ?? '',
+    sport: toAppKey(raw.sport),
+    format: raw.format ?? undefined,
+    venueName: raw.venue?.name ?? raw.venueName ?? '',
+    venueAddress: raw.venue?.address ?? raw.venue?.city ?? raw.venueAddress ?? undefined,
+    startTime,
+    entryFee: Number(raw.entryFee ?? 0),
+    currency,
+    prizePool:
+      typeof prize === 'number' ? (prize > 0 ? `$${prize.toLocaleString()}` : undefined) : prize ?? undefined,
+    capacity: Number(raw.capacity ?? 0),
+    joinedCount: Number(raw.registeredCount ?? raw.joinedCount ?? 0),
+    status,
+    organizerName: raw.organizerName ?? raw.organizer?.name ?? undefined,
+    description: raw.description ?? undefined,
+    requirements: Array.isArray(raw.requirements) ? raw.requirements : undefined,
+    rulebookUrl: raw.rulesUrl ?? raw.rulebookUrl ?? undefined,
+    hasJoined: raw.myRegistration != null || raw.myStatus != null,
+    entryType: raw.entryType ?? undefined,
+    spotsLeft,
+  };
+}
+
+function mapComment(raw: any, index: number): Comment {
+  return {
+    id: raw?.id ?? String(index),
+    authorName: raw?.author?.name ?? raw?.authorName ?? 'Player',
+    authorAvatarUrl: raw?.author?.avatarUrl ?? undefined,
+    text: raw?.body ?? raw?.text ?? '',
+    createdAt: raw?.createdAt ?? '',
+  };
+}
+
+/**
+ * `{ id, type, body, media: [], likeCount, commentCount, author: { id, name, username },
+ *   createdAt }` — the detail response adds `comments: []`.
+ */
+export function mapPost(raw: any): Post {
+  const firstMedia = Array.isArray(raw?.media) ? raw.media[0] : undefined;
+  return {
+    id: raw.id,
+    type: raw.type ?? undefined,
+    authorName: raw.author?.name ?? raw.authorName ?? 'Qupi',
+    authorAvatarUrl: raw.author?.avatarUrl ?? raw.authorAvatarUrl ?? undefined,
+    venueId: raw.venue?.id ?? raw.venueId ?? undefined,
+    title: raw.title ?? undefined,
+    text: raw.body ?? raw.text ?? '',
+    imageUrl: typeof firstMedia === 'string' ? firstMedia : firstMedia?.url ?? raw.imageUrl ?? undefined,
+    likeCount: Number(raw.likeCount ?? 0),
+    commentCount: Number(raw.commentCount ?? 0),
+    likedByMe: raw.likedByMe ?? raw.viewer?.liked ?? undefined,
+    createdAt: raw.createdAt ?? '',
+    comments: Array.isArray(raw.comments) ? raw.comments.map(mapComment) : undefined,
   };
 }
 
@@ -65,18 +166,24 @@ export function useFeed(type?: string, page?: { limit?: number; cursor?: string 
   return useQuery({
     queryKey: ['feed', type ?? 'all', page ?? null],
     queryFn: () =>
-      api.get<FeedPayload>('/community/feed', {
+      api.get<any>('/community/feed', {
         type,
         limit: page?.limit,
         cursor: page?.cursor,
       }),
+    select: (data): FeedPayload => ({
+      posts: (data?.posts ?? []).map(mapPost),
+      lookingForPlayers: (data?.lookingForPlayers ?? []).map(mapPlayerRequest),
+      page: data?.page,
+    }),
   });
 }
 
 export function usePost(id: string | undefined) {
   return useQuery({
     queryKey: ['post', id],
-    queryFn: () => api.get<Post>(`/community/posts/${id}`),
+    queryFn: () => api.get<any>(`/community/posts/${id}`),
+    select: mapPost,
     enabled: !!id,
   });
 }
@@ -101,7 +208,7 @@ export function usePlayerRequests(filters: PlayerRequestFilters = {}) {
     queryKey: ['player-requests', filters],
     queryFn: () =>
       api.get<Paginated<any>>('/player-requests', {
-        sport: filters.sport,
+        sport: filters.sport ? toServerKey(filters.sport) : undefined,
         skillLevel: filters.skillLevel?.toUpperCase(),
         date: filters.date,
         from: filters.from,
@@ -129,16 +236,21 @@ export interface CreatePlayerRequestPayload {
   pricePerPerson?: number;
   description?: string;
   contactMethod?: string;
-  allowChat?: boolean;
 }
 
 export function useCreatePlayerRequest() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreatePlayerRequestPayload) =>
+      // The server whitelists body fields — anything extra (e.g. allowChat) is a 400.
       api.post<any>('/player-requests', {
-        ...payload,
+        bookingId: payload.bookingId,
+        playersNeeded: payload.playersNeeded,
         skillLevel: payload.skillLevel?.toUpperCase(),
+        position: payload.position || undefined,
+        pricePerPerson: payload.pricePerPerson,
+        description: payload.description || undefined,
+        contactMethod: payload.contactMethod || undefined,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['player-requests'] });
@@ -150,20 +262,24 @@ export function useCreatePlayerRequest() {
 export function useJoinPlayerRequest() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.post<any>(`/player-requests/${id}/join`),
+    // Responds `{ joined, status: "JOINED", spotsLeft }`.
+    mutationFn: (id: string) =>
+      api.post<{ joined: boolean; status: string; spotsLeft: number }>(`/player-requests/${id}/join`),
     onSuccess: (_data, id) => {
       queryClient.invalidateQueries({ queryKey: ['player-request', id] });
       queryClient.invalidateQueries({ queryKey: ['player-requests'] });
+      queryClient.invalidateQueries({ queryKey: ['feed'] });
+      queryClient.invalidateQueries({ queryKey: ['home'] });
     },
   });
 }
 
 /** No /me/player-requests endpoint — derive "mine" from the public list. */
 export function useMyPlayerRequests(myUserId?: string) {
-  const query = usePlayerRequests();
+  const query = usePlayerRequests({ limit: 100 });
   return {
     ...query,
-    data: query.data?.filter((r) => r.hasJoined || r.organizer.id === myUserId),
+    data: query.data?.filter((r) => r.hasJoined || (!!myUserId && r.organizer.id === myUserId)),
   };
 }
 
@@ -222,7 +338,7 @@ export function useTournaments(status?: string, filters: TournamentFilters = {})
     queryFn: () =>
       api.get<Paginated<any>>('/tournaments', {
         status: status?.toUpperCase(),
-        sport: filters.sport,
+        sport: filters.sport ? toServerKey(filters.sport) : undefined,
         from: filters.from,
         limit: filters.limit,
         cursor: filters.cursor,
@@ -240,9 +356,10 @@ export function useTournament(id: string | undefined) {
   });
 }
 
+/** TeamParticipantDto — `name` is the only accepted field besides an optional `userId`. */
 export interface TournamentParticipant {
-  fullName: string;
-  phone?: string;
+  name: string;
+  userId?: string;
 }
 
 export function useRegisterTournament() {
@@ -259,11 +376,12 @@ export function useRegisterTournament() {
       participants: TournamentParticipant[];
       paymentMethodId?: string;
     }) =>
-      api.post<any>(`/tournaments/${id}/registrations`, {
-        teamName,
-        participants,
-        paymentMethodId,
-      }),
+      // Idempotency-Key is mandatory on this write (400 without it).
+      api.post<any>(
+        `/tournaments/${id}/registrations`,
+        { teamName: teamName || undefined, participants, paymentMethodId },
+        { idempotent: true },
+      ),
     onSuccess: (_data, { id }) => {
       queryClient.invalidateQueries({ queryKey: ['tournament', id] });
       queryClient.invalidateQueries({ queryKey: ['tournaments'] });
@@ -273,7 +391,7 @@ export function useRegisterTournament() {
 
 /** No /me/tournaments endpoint — derive "mine" from the public list. */
 export function useMyTournaments() {
-  const query = useTournaments();
+  const query = useTournaments(undefined, { limit: 100 });
   return { ...query, data: query.data?.filter((t) => t.hasJoined) };
 }
 
@@ -315,7 +433,7 @@ export function toTournamentEvent(t: Tournament): TournamentEvent {
     price: t.entryFee > 0 ? `$${t.entryFee}` : 'Free Entry',
     prize: t.prizePool ?? '—',
     joined: `${t.joinedCount}/${t.capacity} Joined`,
-    full: t.status === 'full',
+    full: t.status !== 'open',
   };
 }
 

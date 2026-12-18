@@ -8,7 +8,6 @@ import { Colors, Spacing } from '@/theme';
 
 import { Confetti } from './components/Confetti';
 import { EventCard, type EventInfo } from './components/EventCard';
-import { SocialContextCard } from './components/SocialContextCard';
 import { SuccessBadge } from './components/SuccessBadge';
 
 export interface ConfirmationScreenProps {
@@ -18,7 +17,7 @@ export interface ConfirmationScreenProps {
   total?: string;
   onHome?: () => void;
   onShare?: () => void;
-  onAddToCalendar?: () => void;
+  onViewBooking?: () => void;
 }
 
 export function ConfirmationScreen({
@@ -28,7 +27,7 @@ export function ConfirmationScreen({
   total = '',
   onHome,
   onShare,
-  onAddToCalendar,
+  onViewBooking,
 }: ConfirmationScreenProps) {
   return (
     <LinearGradient colors={[Colors.screenTop, Colors.screen]} style={styles.flex}>
@@ -61,20 +60,12 @@ export function ConfirmationScreen({
               icon={<Ionicons name="share-social" size={18} color={Colors.white} />}
             />
             <Button
-              label="Add to Calendar"
+              label="View Booking"
               variant="outline"
-              onPress={onAddToCalendar}
+              onPress={onViewBooking}
               icon={<Ionicons name="calendar-outline" size={18} color={Colors.primary} />}
             />
           </View>
-
-          {/* Social proof */}
-          <SocialContextCard
-            avatars={[undefined, undefined]}
-            extra={12}
-            leadName="Leo"
-            othersCount={12}
-          />
 
           {/* Back to home */}
           <Pressable onPress={onHome} hitSlop={8} style={styles.homeLink}>

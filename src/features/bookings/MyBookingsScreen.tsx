@@ -16,6 +16,15 @@ const TABS = [
   { key: 'cancelled', label: 'Cancelled' },
 ] as const;
 
+type TabKey = (typeof TABS)[number]['key'];
+
+/** Server statuses folded into each tab (the API filter takes one status only). */
+const TAB_STATUSES: Record<TabKey, BookingStatus[]> = {
+  confirmed: ['pending', 'confirmed', 'reschedule_requested'],
+  completed: ['completed', 'no_show'],
+  cancelled: ['cancelled'],
+};
+
 export interface MyBookingsScreenProps {
   onBack?: () => void;
   onOpenBooking?: (booking: Booking) => void;
@@ -24,8 +33,18 @@ export interface MyBookingsScreenProps {
 
 export function MyBookingsScreen({ onBack, onOpenBooking, onExplore }: MyBookingsScreenProps) {
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<BookingStatus>('confirmed');
-  const { data: bookings, isLoading } = useBookings(tab);
+  const [tab, setTab] = useState<TabKey>('confirmed');
+  // One unfiltered fetch, bucketed locally — switching tabs is instant.
+  const { data: allBookings, isLoading, isError, refetch, isRefetching } = useBookings(undefined, {
+    limit: 100,
+  });
+  const bookings = (allBookings ?? [])
+    .filter((b) => TAB_STATUSES[tab].includes(b.status))
+    .sort((a, b) => {
+      const diff = new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
+      // Upcoming: soonest first. History: most recent first.
+      return tab === 'confirmed' ? diff : -diff;
+    });
 
   return (
     <View style={styles.screen}>
@@ -35,7 +54,7 @@ export function MyBookingsScreen({ onBack, onOpenBooking, onExplore }: MyBooking
         <SegmentedTabs
           tabs={TABS.map((t) => ({ key: t.key, label: t.label }))}
           activeKey={tab}
-          onChange={(key) => setTab(key as BookingStatus)}
+          onChange={(key) => setTab(key as TabKey)}
         />
       </View>
 
@@ -47,13 +66,17 @@ export function MyBookingsScreen({ onBack, onOpenBooking, onExplore }: MyBooking
         <FlatList
           data={bookings}
           keyExtractor={(b) => b.id}
+          refreshing={isRefetching}
+          onRefresh={refetch}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + Spacing.xxxl }]}
           ItemSeparatorComponent={() => <View style={{ height: Spacing.base }} />}
           ListEmptyComponent={
             <View style={styles.stateWrap}>
               <Ionicons name="calendar-outline" size={40} color={Colors.textPlaceholder} />
               <AppText variant="body" style={styles.stateText}>
-                {tab === 'confirmed'
+                {isError
+                  ? 'Could not load your bookings.\nPull down to try again.'
+                  : tab === 'confirmed'
                   ? "No upcoming bookings.\nFind a venue and book your next game!"
                   : tab === 'completed'
                     ? 'No completed bookings yet.'

@@ -42,9 +42,9 @@ export default function Confirmation() {
           message: `I booked ${booking.venue.name} on ${formatBookingDate(booking.startTime)} at ${formatBookingTime(booking.startTime)} — join me! Code: ${booking.code ?? booking.id}`,
         })
       }
-      onAddToCalendar={() => {
-        // TODO: expo-calendar integration (needs native module + permissions)
-      }}
+      onViewBooking={() =>
+        bookingId && router.replace({ pathname: '/booking-details', params: { id: bookingId } })
+      }
     />
   );
 }

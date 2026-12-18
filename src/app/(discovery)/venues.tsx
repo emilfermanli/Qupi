@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
+import { useDeviceLocation } from '@/features/home/api';
 import type { VenueFilters } from '@/features/venues/api';
 import { VenueListScreen } from '@/features/venues/VenueListScreen';
 
@@ -15,8 +16,13 @@ export default function Venues() {
     availability?: string;
   }>();
 
+  // Coordinates unlock per-venue distance and make the radius filter effective.
+  const { coords } = useDeviceLocation();
+
   const initialFilters: VenueFilters = {
-    sport: params.sport,
+    lat: coords?.lat,
+    lng: coords?.lng,
+    sport: params.sport || undefined,
     q: params.q,
     maxDistance: params.maxDistance ? Number(params.maxDistance) : undefined,
     minPrice: params.minPrice ? Number(params.minPrice) : undefined,

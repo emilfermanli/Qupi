@@ -19,7 +19,8 @@ export default function Community() {
     <CommunityScreen
       posts={feed?.posts ?? []}
       tournaments={(tournaments ?? []).map(toTournamentEvent)}
-      openPlay={(playerRequests ?? []).map(toOpenPlayItem)}
+      // Games that already started (status "closed") are history, not open play.
+      openPlay={(playerRequests ?? []).filter((r) => r.status !== 'closed').map(toOpenPlayItem)}
       onCreate={() => router.push('/create')}
       onOpenPost={(id) => router.push({ pathname: '/post', params: { id } })}
       onOpenTournament={(id) => router.push({ pathname: '/tournament', params: { id } })}

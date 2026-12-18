@@ -27,9 +27,17 @@ export default function SupportTickets() {
         })
       }
       onCloseTicket={(id) =>
-        Alert.alert('Close ticket', 'Are you sure you want to close this ticket?', [
-          { text: 'Keep open', style: 'cancel' },
-          { text: 'Close', style: 'destructive', onPress: () => closeTicket.mutate(id) },
+        Alert.alert('Remove ticket', 'Remove this resolved ticket from your list?', [
+          { text: 'Keep', style: 'cancel' },
+          {
+            text: 'Remove',
+            style: 'destructive',
+            onPress: () =>
+              closeTicket.mutate(id, {
+                onError: (e) =>
+                  Alert.alert('Could not remove', e instanceof Error ? e.message : 'Please try again.'),
+              }),
+          },
         ])
       }
     />

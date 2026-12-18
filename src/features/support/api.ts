@@ -26,7 +26,7 @@ export function useCreateTicket() {
   });
 }
 
-/** DELETE closes/archives the ticket on the backend. */
+/** DELETE removes a ticket — the server allows it only once the ticket is RESOLVED or CLOSED. */
 export function useCloseTicket() {
   const queryClient = useQueryClient();
   return useMutation({

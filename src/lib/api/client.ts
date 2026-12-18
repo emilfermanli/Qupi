@@ -32,7 +32,29 @@ type RequestOptions = {
   /** Extra query params appended to the URL; null/undefined values are dropped. */
   params?: Record<string, string | number | boolean | null | undefined>;
   signal?: AbortSignal;
+  /**
+   * Send an `Idempotency-Key` header. The backend REQUIRES it on booking,
+   * cancellation and tournament-registration writes (400 without it).
+   */
+  idempotent?: boolean;
 };
+
+/** RFC 4122 v4-shaped key; uniqueness (not secrecy) is all the server needs. */
+function newIdempotencyKey(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.floor(Math.random() * 16);
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+/** Device timezone for slot/calendar rendering on the server (e.g. "Asia/Baku"). */
+const TIMEZONE = (() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+})();
 
 /** Called when a refresh attempt fails — lets the auth layer force a sign-out. */
 let onSessionExpired: (() => void) | null = null;
@@ -116,7 +138,7 @@ async function refreshTokens(): Promise<boolean> {
 }
 
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, anonymous = false, params, signal } = options;
+  const { method = 'GET', body, anonymous = false, params, signal, idempotent } = options;
 
   const startedAt = Date.now();
 
@@ -147,10 +169,14 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
 
   // Built AFTER the mock branch — with an empty base URL `new URL()` throws.
   const url = buildUrl(path, params);
+  // One key per logical request — the 401-refresh retry below must reuse it.
+  const idempotencyKey = idempotent ? newIdempotencyKey() : undefined;
 
   const doRequest = async (): Promise<Response> => {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+    if (TIMEZONE) headers['X-Timezone'] = TIMEZONE;
     if (!anonymous) {
       const tokens = await getTokens();
       if (tokens?.accessToken) headers.Authorization = `Bearer ${tokens.accessToken}`;

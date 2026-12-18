@@ -39,7 +39,13 @@ export function PlayerRequestDetailsScreen({
   const [rulesAccepted, setRulesAccepted] = useState(false);
 
   const spotsLeft = request ? request.playersNeeded - request.playersJoined : 0;
-  const joinable = request?.status === 'open' && !request.hasJoined;
+  // Prefer the server's verdict (`viewer.canJoin`); fall back to status for list-shaped data.
+  const joinable =
+    !!request &&
+    !request.hasJoined &&
+    !request.isOrganizer &&
+    (request.canJoin ?? request.status === 'open') &&
+    request.status === 'open';
 
   return (
     <View style={styles.screen}>
@@ -138,11 +144,15 @@ export function PlayerRequestDetailsScreen({
           <View style={[styles.joinBar, { paddingBottom: Math.max(insets.bottom, Spacing.base) }]}>
             <Button
               label={
-                request.hasJoined
-                  ? 'You joined this game'
-                  : request.status === 'open'
-                    ? 'Join game'
-                    : 'Game is full'
+                request.isOrganizer
+                  ? 'You organize this game'
+                  : request.hasJoined
+                    ? 'You joined this game'
+                    : request.status === 'open'
+                      ? 'Join game'
+                      : request.status === 'full'
+                        ? 'Game is full'
+                        : 'Game is closed'
               }
               disabled={!joinable}
               onPress={() => setConfirmVisible(true)}

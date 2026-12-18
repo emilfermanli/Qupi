@@ -18,9 +18,7 @@ export default function Profile() {
     .filter(Boolean)
     .join(' • ');
 
-  // Most common skill level across the user's sports, shown on the card.
-  const levels = Object.values(user?.skills ?? {});
-  const skillLevel = levels.length > 0 ? capitalize(levels[0] as string) : '—';
+  const skillLevel = user?.skillLevel ? capitalize(user.skillLevel) : '—';
 
   return (
     <ProfileScreen
@@ -33,7 +31,6 @@ export default function Profile() {
               { value: String(stats.bookings), label: 'Bookings' },
               { value: String(stats.games), label: 'Games' },
               { value: String(stats.tournaments), label: 'Tournaments' },
-              { value: String(stats.reviews), label: 'Reviews' },
             ]
           : []
       }

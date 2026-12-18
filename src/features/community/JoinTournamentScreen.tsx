@@ -32,9 +32,10 @@ export function JoinTournamentScreen({
   const [participantName, setParticipantName] = useState(defaultParticipantName);
   const [rulesAccepted, setRulesAccepted] = useState(false);
 
-  const isTeamEntry = tournament?.format?.toLowerCase().includes('side') ?? false;
+  const isTeamEntry = tournament?.entryType === 'TEAM';
   const paid = (tournament?.entryFee ?? 0) > 0;
-  const canSubmit = participantName.trim() !== '' && rulesAccepted && (!paid || !!paymentMethod);
+  // A saved card is optional: card capture is not live on the backend yet.
+  const canSubmit = participantName.trim() !== '' && rulesAccepted;
 
   return (
     <View style={styles.screen}>
@@ -70,7 +71,7 @@ export function JoinTournamentScreen({
             <View style={styles.row}>
               <AppText variant="caption">Spots left</AppText>
               <AppText variant="label" color={Colors.heading}>
-                {tournament.capacity - tournament.joinedCount}
+                {tournament.spotsLeft ?? Math.max(tournament.capacity - tournament.joinedCount, 0)}
               </AppText>
             </View>
           </View>
@@ -107,19 +108,17 @@ export function JoinTournamentScreen({
                   </Pressable>
                 </View>
               ) : (
-                <View style={styles.row}>
-                  <AppText variant="body">No saved card.</AppText>
-                  <Pressable onPress={onManageCards} hitSlop={8}>
-                    <AppText variant="label" color={Colors.primary}>
-                      Add card
-                    </AppText>
-                  </Pressable>
-                </View>
+                <AppText variant="body">
+                  No saved card. Online card payment is not available yet — your spot is
+                  reserved and the entry fee is settled with the organizer.
+                </AppText>
               )}
-              <View style={styles.trustRow}>
-                <Ionicons name="lock-closed-outline" size={14} color={Colors.textBody} />
-                <AppText variant="caption">Secure payment — charged on confirmation.</AppText>
-              </View>
+              {paymentMethod ? (
+                <View style={styles.trustRow}>
+                  <Ionicons name="lock-closed-outline" size={14} color={Colors.textBody} />
+                  <AppText variant="caption">Secure payment — charged on confirmation.</AppText>
+                </View>
+              ) : null}
             </View>
           ) : null}
 
@@ -130,7 +129,9 @@ export function JoinTournamentScreen({
           />
 
           <Button
-            label={paid ? `Confirm & pay $${tournament.entryFee}` : 'Confirm registration'}
+            label={
+              paid && paymentMethod ? `Confirm & pay $${tournament.entryFee}` : 'Confirm registration'
+            }
             loading={submitting}
             disabled={!canSubmit}
             onPress={() => onConfirm?.(participantName.trim())}

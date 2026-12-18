@@ -18,6 +18,7 @@ export interface HomeVenueItem {
   meta: string;
   price: string;
   rating: string;
+  image?: string;
 }
 
 export interface HomePlayerGroupItem {
@@ -116,6 +117,7 @@ export function HomeScreen({
                 meta={v.meta}
                 price={v.price}
                 rating={v.rating}
+                image={v.image}
                 onPress={() => onOpenVenue?.(v.id)}
                 onBook={() => onOpenVenue?.(v.id)}
               />

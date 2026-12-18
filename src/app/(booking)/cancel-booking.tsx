@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Alert } from 'react-native';
 
-import { useBooking, useCancelBooking } from '@/features/bookings/api';
+import { estimateCancellation, useBooking, useCancelBooking } from '@/features/bookings/api';
 import { CancelBookingScreen } from '@/features/bookings/CancelBookingScreen';
 import { ApiError } from '@/lib/api';
 
@@ -18,7 +18,13 @@ export default function CancelBooking() {
     cancelBooking.mutate(
       { bookingId: id, reason },
       {
-        onSuccess: () => {
+        onSuccess: (result) => {
+          Alert.alert(
+            'Booking cancelled',
+            result.refundAmount > 0
+              ? `$${result.refundAmount.toFixed(2)} (${result.refundPercent}%) will be refunded.`
+              : 'No refund applies to this cancellation.',
+          );
           // Back to the details screen, which now shows the cancelled state.
           router.back();
         },
@@ -35,6 +41,8 @@ export default function CancelBooking() {
   return (
     <CancelBookingScreen
       booking={booking}
+      // No quote endpoint — preview from the booking's own policy rules.
+      quote={booking ? estimateCancellation(booking) : undefined}
       loading={isLoading}
       submitting={cancelBooking.isPending}
       onBack={() => router.back()}
